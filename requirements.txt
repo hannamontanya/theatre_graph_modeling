@@ -1,0 +1,7 @@
+flask>=3.0.0
+networkx>=3.0
+matplotlib>=3.7.0
+plotly>=5.15.0
+pillow>=10.0.0
+numpy>=1.24.0
+nbformat>=5.9.0

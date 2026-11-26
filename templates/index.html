@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Динамическая графовая модель театра</title>
+    <!-- Vis.js Network CDN -->
+    <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <style>
+        :root {
+            --bg-dark: #0f111a;
+            --panel-bg: #1a1d2e;
+            --panel-border: #2c324f;
+            --accent-cyan: #00d2ff;
+            --accent-purple: #9b59b6;
+            --accent-red: #e74c3c;
+            --accent-green: #2ecc71;
+            --accent-orange: #f39c12;
+            --text-light: #f5f6fa;
+            --text-muted: #8b92ad;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-light);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* HEADER */
+        header {
+            background-color: var(--panel-bg);
+            border-bottom: 1px solid var(--panel-border);
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            z-index: 10;
+        }
+
+        .logo-area {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-icon {
+            font-size: 26px;
+        }
+
+        .logo-title h1 {
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: var(--accent-cyan);
+            letter-spacing: 0.5px;
+        }
+
+        .logo-title span {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .header-metrics {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .metric-item {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+        }
+
+        .metric-label {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        .metric-value {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--accent-cyan);
+        }
+
+        .progress-box {
+            width: 140px;
+            height: 10px;
+            background: #25293d;
+            border-radius: 5px;
+            overflow: hidden;
+            margin-top: 4px;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #00d2ff, #2ecc71);
+            transition: width 0.3s ease;
+        }
+
+        /* WORKSPACE LAYOUT */
+        .workspace {
+            display: flex;
+            flex: 1;
+            height: calc(100vh - 60px);
+            position: relative;
+        }
+
+        /* SIDEBAR / CONTROLS */
+        .sidebar {
+            width: 340px;
+            background-color: var(--panel-bg);
+            border-right: 1px solid var(--panel-border);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            z-index: 5;
+        }
+
+        .sidebar-section {
+            padding: 16px;
+            border-bottom: 1px solid var(--panel-border);
+        }
+
+        .section-title {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--accent-cyan);
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* BUTTONS */
+        .btn-group {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .btn {
+            background-color: #262b42;
+            color: var(--text-light);
+            border: 1px solid var(--panel-border);
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            flex: 1;
+        }
+
+        .btn:hover {
+            background-color: #333a59;
+            border-color: var(--accent-cyan);
+            color: #fff;
+        }
+
+        .btn-primary {
+            background-color: #007bff;
+            border-color: #007bff;
+        }
+        .btn-primary:hover {
+            background-color: #0056b3;
+        }
+
+        .btn-success {
+            background-color: #27ae60;
+            border-color: #27ae60;
+        }
+        .btn-success:hover {
+            background-color: #219653;
+        }
+
+        .btn-danger {
+            background-color: #c0392b;
+            border-color: #c0392b;
+        }
+        .btn-danger:hover {
+            background-color: #e74c3c;
+        }
+
+        .btn-warning {
+            background-color: #d35400;
+            border-color: #d35400;
+        }
+        .btn-warning:hover {
+            background-color: #e67e22;
+        }
+
+        /* SELECT */
+        select.form-control {
+            width: 100%;
+            background-color: #262b42;
+            color: var(--text-light);
+            border: 1px solid var(--panel-border);
+            padding: 8px 10px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            margin-bottom: 10px;
+            outline: none;
+        }
+
+        /* NODE INSPECTOR CARD */
+        .node-card {
+            background-color: #22273d;
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            padding: 12px;
+        }
+
+        .node-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .node-name {
+            font-weight: 700;
+            font-size: 1rem;
+            color: #fff;
+        }
+
+        .badge {
+            font-size: 0.7rem;
+            padding: 3px 8px;
+            border-radius: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .card-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+
+        .card-row span:last-child {
+            color: var(--text-light);
+            font-weight: 600;
+        }
+
+        /* LOG PANEL */
+        .log-container {
+            max-height: 280px;
+            min-height: 220px;
+            overflow-y: auto;
+            background: #151724;
+            border-radius: 6px;
+            padding: 8px;
+            font-size: 0.8rem;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .log-entry {
+            padding: 6px 8px;
+            border-radius: 4px;
+            line-height: 1.35;
+            border-left: 3px solid #666;
+            animation: fadeIn 0.25s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .log-step-tag {
+            display: inline-block;
+            background: rgba(255, 255, 255, 0.15);
+            color: #ffffff;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: 0.72rem;
+            margin-right: 5px;
+            letter-spacing: 0.3px;
+        }
+
+        .log-info { border-left-color: var(--accent-cyan); background: rgba(0, 210, 255, 0.1); }
+        .log-success { border-left-color: var(--accent-green); background: rgba(46, 204, 113, 0.1); }
+        .log-warning { border-left-color: var(--accent-orange); background: rgba(243, 156, 18, 0.1); }
+        .log-danger { border-left-color: var(--accent-red); background: rgba(231, 76, 60, 0.15); color: #ff9b9b; }
+        .log-recovery { border-left-color: var(--accent-purple); background: rgba(155, 89, 182, 0.15); color: #e0b0ff; }
+
+        /* GRAPH CANVAS */
+        .graph-container {
+            flex: 1;
+            position: relative;
+            background: radial-gradient(circle at center, #181b2c 0%, #0d0f17 100%);
+        }
+
+        #network-canvas {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* LEGEND OVERLAY */
+        .legend-overlay {
+            position: absolute;
+            bottom: 16px;
+            right: 16px;
+            background: rgba(26, 29, 46, 0.92);
+            backdrop-filter: blur(8px);
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-size: 0.75rem;
+            z-index: 10;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+        }
+
+        .legend-title {
+            font-weight: 700;
+            margin-bottom: 6px;
+            color: var(--accent-cyan);
+            text-transform: uppercase;
+        }
+
+        .legend-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px 12px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- HEADER -->
+    <header>
+        <div class="logo-area">
+            <div class="logo-icon">🎭</div>
+            <div class="logo-title">
+                <h1>ТЕАТР: ДИНАМИЧЕСКАЯ ГРАФОВАЯ МОДЕЛЬ</h1>
+            </div>
+        </div>
+        <div class="header-metrics">
+            <div class="metric-item">
+                <span class="metric-label">Текущий шаг</span>
+                <span class="metric-value" id="step-counter">Шаг 0</span>
+            </div>
+            <div class="metric-item">
+                <span class="metric-label">Готовность спектакля</span>
+                <span class="metric-value" id="premiere-counter">0%</span>
+                <div class="progress-box">
+                    <div class="progress-bar-fill" id="premiere-progress-bar"></div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- WORKSPACE -->
+    <div class="workspace">
+        
+        <!-- SIDEBAR -->
+        <div class="sidebar">
+            
+            <!-- Сценарии -->
+            <div class="sidebar-section">
+                <div class="section-title">Сценарий симуляции</div>
+                <select id="scenario-select" class="form-control">
+                    <option value="normal">1. Штатный режим (Идеальный цикл)</option>
+                    <option value="actor_illness">2. Форс-мажор: Болезнь ведущего актера</option>
+                    <option value="workshop_breakdown">3. Форс-мажор: ЧП в цехе декораций</option>
+                </select>
+                <div class="btn-group">
+                    <button class="btn btn-primary" id="btn-play">▶ Авто</button>
+                    <button class="btn" id="btn-pause">⏸ Пауза</button>
+                    <button class="btn" id="btn-step">⏭ Шаг</button>
+                    <button class="btn" id="btn-reset">↺ Сброс</button>
+                </div>
+            </div>
+
+            <!-- Ручные форс-мажоры -->
+            <div class="sidebar-section">
+                <div class="section-title">Управление форс-мажорами</div>
+                <div class="btn-group" style="flex-direction: column;">
+                    <button class="btn btn-danger" id="btn-crisis-actor">Заболел Ведущий актер</button>
+                    <button class="btn btn-warning" id="btn-crisis-workshop">ЧП в цехе декораций</button>
+                    <button class="btn btn-success" id="btn-resolve">Идеальный сценарий</button>
+                </div>
+            </div>
+
+            <!-- Инспектор узла -->
+            <div class="sidebar-section">
+                <div class="section-title">Инспектор подразделения</div>
+                <div class="node-card" id="inspector-card">
+                    <div class="node-card-header">
+                        <span class="node-name" id="insp-name">Выберите узел</span>
+                        <span class="badge" id="insp-badge" style="background:#555; color:#fff;">НЕТ</span>
+                    </div>
+                    <div class="card-row">
+                        <span>Департамент:</span>
+                        <span id="insp-dept">—</span>
+                    </div>
+                    <div class="card-row">
+                        <span>Прогресс работ:</span>
+                        <span id="insp-progress">0%</span>
+                    </div>
+                    <div class="progress-box" style="width: 100%; margin-bottom: 8px;">
+                        <div class="progress-bar-fill" id="insp-bar" style="width: 0%;"></div>
+                    </div>
+                    <div class="card-row">
+                        <span>Уровень стресса:</span>
+                        <span id="insp-stress">0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Журнал событий -->
+            <div class="sidebar-section" style="flex: 1; border-bottom: none; display: flex; flex-direction: column;">
+                <div class="section-title" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <span>Журнал управления</span>
+                    <button id="btn-toggle-sort" style="background: #262b42; border: 1px solid var(--panel-border); color: var(--accent-cyan); font-size: 0.7rem; padding: 2px 8px; border-radius: 4px; cursor: pointer;">
+                        Свежие сверху ▼
+                    </button>
+                </div>
+                <div class="log-container" id="log-box">
+                    <div class="log-entry log-info">Ожидание запуска симуляции...</div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- GRAPH -->
+        <div class="graph-container">
+            <div id="network-canvas"></div>
+
+            <!-- ЛЕГЕНДА -->
+            <div class="legend-overlay">
+                <div class="legend-title">Статусы узлов</div>
+                <div class="legend-grid">
+                    <div class="legend-item"><div class="legend-dot" style="background: #95A5A6;"></div> Ожидание</div>
+                    <div class="legend-item"><div class="legend-dot" style="background: #3498DB;"></div> В работе</div>
+                    <div class="legend-item"><div class="legend-dot" style="background: #E74C3C;"></div> Кризис</div>
+                    <div class="legend-item"><div class="legend-dot" style="background: #E67E22;"></div> Блокирован</div>
+                    <div class="legend-item"><div class="legend-dot" style="background: #9B59B6;"></div> Восстановление</div>
+                    <div class="legend-item"><div class="legend-dot" style="background: #2ECC71;"></div> Завершено</div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- MAIN CLIENT LOGIC (WORKS BOTH WITH FLASK BACKEND AND OFFLINE CLIENT-SIDE) -->
+    <script>
+        let network = null;
+        let nodesDataset = new vis.DataSet([]);
+        let edgesDataset = new vis.DataSet([]);
+        let autoPlayTimer = null;
+        let selectedNodeId = null;
+        let logSortNewestFirst = true;
+        let lastReceivedLogs = [];
+
+        // Палитра
+        const STATUS_COLORS = {
+            "IDLE": { bg: "#4a5568", border: "#718096" },
+            "WORKING": { bg: "#2563eb", border: "#60a5fa" },
+            "DONE": { bg: "#16a34a", border: "#4ade80" },
+            "BLOCKED": { bg: "#d97706", border: "#fbbf24" },
+            "CRISIS": { bg: "#dc2626", border: "#f87171" },
+            "RECOVERING": { bg: "#9333ea", border: "#c084fc" }
+        };
+
+        const STATUS_RU = {
+            "IDLE": "Ожидание",
+            "WORKING": "В работе",
+            "DONE": "Завершено",
+            "BLOCKED": "Блокирован",
+            "CRISIS": "КРИЗИС",
+            "RECOVERING": "Восстановление"
+        };
+
+        // Инициализация Vis.js
+        function initNetwork() {
+            const container = document.getElementById('network-canvas');
+            const data = { nodes: nodesDataset, edges: edgesDataset };
+            const options = {
+                physics: {
+                    enabled: false // фиксированная раскладка по слоям
+                },
+                interaction: {
+                    hover: true,
+                    dragNodes: true,
+                    zoomView: true,
+                    dragView: true
+                },
+                nodes: {
+                    shape: 'box',
+                    margin: 10,
+                    borderWidth: 2,
+                    borderWidthSelected: 3,
+                    font: {
+                        color: '#ffffff',
+                        size: 13,
+                        face: 'sans-serif',
+                        bold: true
+                    },
+                    shadow: {
+                        enabled: true,
+                        color: 'rgba(0,0,0,0.5)',
+                        size: 6,
+                        x: 2,
+                        y: 2
+                    }
+                },
+                edges: {
+                    arrows: { to: { enabled: true, scaleFactor: 0.8 } },
+                    smooth: { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.3 }
+                }
+            };
+
+            network = new vis.Network(container, data, options);
+
+            network.on('click', function(params) {
+                if (params.nodes.length > 0) {
+                    selectedNodeId = params.nodes[0];
+                    updateInspector();
+                }
+            });
+        }
+
+        // Рендер состояния графа
+        function renderState(state) {
+            document.getElementById('step-counter').innerText = 'Шаг ' + state.step;
+            document.getElementById('premiere-counter').innerText = state.premiere_percent + '%';
+            document.getElementById('premiere-progress-bar').style.width = state.premiere_percent + '%';
+
+            // Обновление узлов
+            const currentNodes = nodesDataset.get();
+            state.nodes.forEach(n => {
+                const colors = STATUS_COLORS[n.status] || STATUS_COLORS["IDLE"];
+                const label = `${n.label}\n[${STATUS_RU[n.status]} ${n.percent}%]`;
+
+                const nodeObj = {
+                    id: n.id,
+                    label: label,
+                    x: n.x,
+                    y: n.y,
+                    color: {
+                        background: colors.bg,
+                        border: colors.border,
+                        highlight: { background: colors.bg, border: '#00d2ff' }
+                    },
+                    raw: n
+                };
+
+                if (currentNodes.find(item => item.id === n.id)) {
+                    nodesDataset.update(nodeObj);
+                } else {
+                    nodesDataset.add(nodeObj);
+                }
+            });
+
+            // Обновление ребер
+            const edgeList = [];
+            state.edges.forEach((e, idx) => {
+                let color = '#4a5568';
+                let width = 1.5;
+                let dashes = false;
+
+                if (!e.active) {
+                    color = '#2d3748';
+                    dashes = true;
+                } else if (e.transmitting) {
+                    color = '#00d2ff';
+                    width = 3.5;
+                } else {
+                    color = '#718096';
+                }
+
+                edgeList.push({
+                    id: e.from + '->' + e.to,
+                    from: e.from,
+                    to: e.to,
+                    color: { color: color, highlight: '#00d2ff' },
+                    width: width,
+                    dashes: dashes
+                });
+            });
+            edgesDataset.clear();
+            edgesDataset.add(edgeList);
+
+            // Обновление журнала событий
+            lastReceivedLogs = state.logs || [];
+            renderLogs(lastReceivedLogs);
+
+            updateInspector();
+
+            if (state.is_done && autoPlayTimer) {
+                clearInterval(autoPlayTimer);
+                autoPlayTimer = null;
+                document.getElementById('btn-play').innerText = '▶ Авто';
+            }
+        }
+
+        function renderLogs(logs) {
+            const logBox = document.getElementById('log-box');
+            logBox.innerHTML = '';
+            
+            if (!logs || logs.length === 0) {
+                logBox.innerHTML = '<div class="log-entry log-info">Ожидание запуска симуляции...</div>';
+                return;
+            }
+
+            const displayedLogs = logSortNewestFirst ? [...logs].reverse() : [...logs];
+            displayedLogs.forEach(log => {
+                const entry = document.createElement('div');
+                entry.className = `log-entry log-${log.type}`;
+                entry.innerHTML = `<span class="log-step-tag">Шаг ${log.step}</span>${log.text}`;
+                logBox.appendChild(entry);
+            });
+
+            if (logSortNewestFirst) {
+                logBox.scrollTop = 0;
+            } else {
+                logBox.scrollTop = logBox.scrollHeight;
+            }
+        }
+
+        // Обновление инспектора выбранного узла
+        function updateInspector() {
+            if (!selectedNodeId) return;
+            const node = nodesDataset.get(selectedNodeId);
+            if (!node || !node.raw) return;
+
+            const n = node.raw;
+            document.getElementById('insp-name').innerText = n.label;
+            document.getElementById('insp-dept').innerText = n.dept;
+            document.getElementById('insp-progress').innerText = `${n.percent}% (${n.progress.toFixed(1)} / ${n.total_work})`;
+            document.getElementById('insp-bar').style.width = n.percent + '%';
+            document.getElementById('insp-stress').innerText = n.stress.toFixed(0) + '%';
+
+            const badge = document.getElementById('insp-badge');
+            badge.innerText = STATUS_RU[n.status] || n.status;
+            const colors = STATUS_COLORS[n.status] || STATUS_COLORS["IDLE"];
+            badge.style.background = colors.bg;
+        }
+
+        // API Вызовы (с автоматическим Fallback на клиентский движок, если Flask не отвечает)
+        async function fetchAPI(endpoint, method = 'GET', body = null) {
+            try {
+                const options = { method: method, headers: { 'Content-Type': 'application/json' } };
+                if (body) options.body = JSON.stringify(body);
+                const res = await fetch(endpoint, options);
+                if (res.ok) {
+                    return await res.json();
+                }
+            } catch (err) {
+                // Если Flask сервер недоступен (например, открыто через GitHub Pages или file://),
+                // переключаемся на автономный клиентский симулятор
+                return clientSideSimulator(endpoint, body);
+            }
+            return clientSideSimulator(endpoint, body);
+        }
+
+        // --- ВСТРОЕННЫЙ КЛИЕНТСКИЙ ДВИЖОК ДЛЯ GITHUB PAGES ---
+        // Позволяет запускать полноценную симуляцию прямо в браузере без Python!
+        let clientSim = null;
+
+        function initClientSimulator(scenario = 'normal') {
+            const nodes = [
+                { id: "Худрук", dept: "Руководство", layer: 3, x: 200, y: -300, total_work: 15 },
+                { id: "Директор", dept: "Руководство", layer: 3, x: 500, y: -300, total_work: 15 },
+                { id: "Главный режиссер", dept: "Руководство", layer: 3, x: 50, y: -180, total_work: 18 },
+                { id: "Завпост", dept: "Руководство", layer: 3, x: 450, y: -180, total_work: 18 },
+                { id: "Режиссер-постановщик", dept: "Творчество", layer: 2, x: -100, y: -60, total_work: 20 },
+                { id: "Ведущий актер", dept: "Творчество", layer: 2, x: -250, y: 60, total_work: 22 },
+                { id: "Дублер премьера", dept: "Резерв", layer: 2, x: -420, y: 60, total_work: 20 },
+                { id: "Труппа (Ансамбль)", dept: "Творчество", layer: 2, x: -100, y: 60, total_work: 20 },
+                { id: "Сценограф", dept: "Цеха", layer: 1, x: 150, y: -60, total_work: 16 },
+                { id: "Костюмерный цех", dept: "Цеха", layer: 1, x: 80, y: 60, total_work: 20 },
+                { id: "Бутафорский цех", dept: "Цеха", layer: 1, x: 260, y: 60, total_work: 18 },
+                { id: "Декорационный цех", dept: "Цеха", layer: 1, x: 440, y: 60, total_work: 22 },
+                { id: "Монтировочный цех", dept: "Службы сцены", layer: 0, x: 350, y: 200, total_work: 20 },
+                { id: "Осветительный цех", dept: "Службы сцены", layer: 0, x: 180, y: 200, total_work: 18 },
+                { id: "Звуковой цех", dept: "Службы сцены", layer: 0, x: 20, y: 200, total_work: 18 },
+                { id: "Помощник режиссера", dept: "Службы сцены", layer: 0, x: -160, y: 220, total_work: 25 },
+                { id: "Маркетинг и PR", dept: "Администрация", layer: 1, x: 650, y: -60, total_work: 16 },
+                { id: "Билетная касса", dept: "Администрация", layer: 1, x: 650, y: 120, total_work: 20 },
+                { id: "Премьера (Спектакль)", dept: "Результат", layer: 0, x: 200, y: 360, total_work: 25 }
+            ];
+
+            const edges = [
+                { from: "Худрук", to: "Главный режиссер", active: true },
+                { from: "Директор", to: "Завпост", active: true },
+                { from: "Директор", to: "Маркетинг и PR", active: true },
+                { from: "Главный режиссер", to: "Режиссер-постановщик", active: true },
+                { from: "Завпост", to: "Декорационный цех", active: true },
+                { from: "Завпост", to: "Костюмерный цех", active: true },
+                { from: "Завпост", to: "Бутафорский цех", active: true },
+                { from: "Завпост", to: "Осветительный цех", active: true },
+                { from: "Завпост", to: "Звуковой цех", active: true },
+                { from: "Режиссер-постановщик", to: "Сценограф", active: true },
+                { from: "Режиссер-постановщик", to: "Ведущий актер", active: true },
+                { from: "Режиссер-постановщик", to: "Труппа (Ансамбль)", active: true },
+                { from: "Сценограф", to: "Декорационный цех", active: true },
+                { from: "Сценограф", to: "Костюмерный цех", active: true },
+                { from: "Сценограф", to: "Бутафорский цех", active: true },
+                { from: "Костюмерный цех", to: "Ведущий актер", active: true },
+                { from: "Костюмерный цех", to: "Труппа (Ансамбль)", active: true },
+                { from: "Декорационный цех", to: "Монтировочный цех", active: true },
+                { from: "Бутафорский цех", to: "Монтировочный цех", active: true },
+                { from: "Монтировочный цех", to: "Помощник режиссера", active: true },
+                { from: "Осветительный цех", to: "Помощник режиссера", active: true },
+                { from: "Звуковой цех", to: "Помощник режиссера", active: true },
+                { from: "Ведущий актер", to: "Помощник режиссера", active: true },
+                { from: "Труппа (Ансамбль)", to: "Помощник режиссера", active: true },
+                { from: "Маркетинг и PR", to: "Билетная касса", active: true },
+                { from: "Билетная касса", to: "Премьера (Спектакль)", active: true },
+                { from: "Помощник режиссера", to: "Премьера (Спектакль)", active: true },
+                { from: "Главный режиссер", to: "Дублер премьера", active: false },
+                { from: "Костюмерный цех", to: "Дублер премьера", active: false },
+                { from: "Дублер премьера", to: "Помощник режиссера", active: false }
+            ];
+
+            const stateMap = {};
+            nodes.forEach(n => {
+                stateMap[n.id] = { status: "IDLE", progress: 0, total_work: n.total_work, speed: 8, stress: 0 };
+            });
+            stateMap["Худрук"].status = "WORKING";
+            stateMap["Директор"].status = "WORKING";
+
+            clientSim = {
+                step: 0,
+                scenario: scenario,
+                nodes: nodes,
+                edges: edges,
+                state: stateMap,
+                logs: [
+                    { step: 0, type: "info", text: "Старт сезона: Худрук утверждает пьесу, Директор открывает финансирование постановки." },
+                    { step: 0, type: "info", text: "Руководство (Худрук и Директор) приступило к разработке концепции спектакля." }
+                ]
+            };
+        }
+
+        function clientSideSimulator(endpoint, body) {
+            if (!clientSim) initClientSimulator();
+
+            if (endpoint.includes('/api/reset')) {
+                initClientSimulator(body ? body.scenario : 'normal');
+            } else if (endpoint.includes('/api/step')) {
+                clientStep();
+            } else if (endpoint.includes('/api/trigger_crisis')) {
+                clientTrigger(body ? body.type : 'actor');
+            } else if (endpoint.includes('/api/resolve_crisis')) {
+                clientResolve(body ? body.type : 'actor');
+            }
+
+            return clientGetState();
+        }
+
+        function clientTrigger(type) {
+            if (type === 'actor') {
+                clientSim.state["Ведущий актер"].status = "CRISIS";
+                clientSim.logs.push({ step: clientSim.step, type: "danger", text: "ФОРС-МАЖОР: Ведущий актер заболел! Репетиции под угрозой." });
+            } else {
+                clientSim.state["Декорационный цех"].status = "CRISIS";
+                clientSim.logs.push({ step: clientSim.step, type: "danger", text: "ФОРС-МАЖОР: ЧП в цехе декораций! Брак материалов, срыв монтажа." });
+            }
+        }
+
+        function clientResolve(type) {
+            if (type === 'actor' || !type) {
+                const e1 = clientSim.edges.find(e => e.from === "Ведущий актер" && e.to === "Помощник режиссера");
+                if (e1) e1.active = false;
+                clientSim.edges.forEach(e => {
+                    if (e.from.includes("Дублер") || e.to.includes("Дублер")) e.active = true;
+                });
+                clientSim.state["Дублер премьера"].status = "RECOVERING";
+                clientSim.state["Дублер премьера"].speed = 10;
+                clientSim.logs.push({ step: clientSim.step, type: "recovery", text: "Идеальный сценарий: Главный режиссер активировал Дублера премьера! Связи перемаршрутизированы." });
+            }
+            if (type === 'workshop' || !type) {
+                clientSim.state["Декорационный цех"].status = "RECOVERING";
+                clientSim.state["Декорационный цех"].speed = 12;
+                clientSim.state["Бутафорский цех"].speed = 12;
+                clientSim.logs.push({ step: clientSim.step, type: "recovery", text: "Идеальный сценарий: Завпост привлек подрядчиков и мобилизовал бутафорский цех!" });
+            }
+        }
+
+        function clientStep() {
+            clientSim.step++;
+            const activeEdges = [];
+
+            // Автоматические форс-мажоры
+            if (clientSim.scenario === "actor_illness") {
+                if (clientSim.step === 4) clientTrigger('actor');
+                if (clientSim.step === 5) clientResolve('actor');
+            } else if (clientSim.scenario === "workshop_breakdown") {
+                if (clientSim.step === 3) clientTrigger('workshop');
+                if (clientSim.step === 5) clientResolve('workshop');
+            }
+
+            // Обработка работающих узлов
+            const justFinished = [];
+            clientSim.nodes.forEach(n => {
+                const st = clientSim.state[n.id];
+                if (st.status === "WORKING" || st.status === "RECOVERING") {
+                    st.progress += st.speed;
+                    st.stress = Math.min(100, st.stress + 20);
+                    if (st.progress >= st.total_work) {
+                        st.progress = st.total_work;
+                        st.status = "DONE";
+                        st.stress = Math.max(0, st.stress - 50);
+                        justFinished.push(n.id);
+                        clientSim.logs.push({ step: clientSim.step, type: "success", text: `Подразделение '${n.id}' успешно завершило свой этап (готовность 100%).` });
+                    }
+                }
+            });
+
+            // Распространение готовности
+            clientSim.nodes.forEach(n => {
+                const st = clientSim.state[n.id];
+                if (st.status === "DONE" || st.status === "CRISIS" || st.status === "RECOVERING") return;
+
+                const preds = clientSim.edges.filter(e => e.to === n.id && e.active).map(e => e.from);
+                if (preds.length === 0) return;
+
+                const crisisPreds = preds.filter(p => clientSim.state[p].status === "CRISIS");
+                if (crisisPreds.length > 0) {
+                    if (st.status !== "BLOCKED") {
+                        clientSim.logs.push({ step: clientSim.step, type: "warning", text: `Подразделение '${n.id}' заблокировано: ожидание восстановления '${crisisPreds[0]}'.` });
+                    }
+                    st.status = "BLOCKED";
+                    return;
+                }
+
+                if (st.status === "BLOCKED" && crisisPreds.length === 0) {
+                    st.status = "IDLE";
+                    clientSim.logs.push({ step: clientSim.step, type: "info", text: `Блокировка с '${n.id}' снята, подразделение готово к приему задач.` });
+                }
+
+                const allDone = preds.every(p => clientSim.state[p].status === "DONE" || clientSim.state[p].status === "RECOVERING");
+                if (allDone) {
+                    if (st.status === "IDLE") {
+                        st.status = "WORKING";
+                        clientSim.logs.push({ step: clientSim.step, type: "info", text: `'${n.id}' приступил к работе (получены результаты от: ${preds.join(', ')}).` });
+                    }
+                    preds.forEach(p => activeEdges.push({ from: p, to: n.id }));
+                }
+            });
+
+            if (clientSim.state["Премьера (Спектакль)"].status === "DONE" && justFinished.includes("Премьера (Спектакль)")) {
+                clientSim.logs.push({ step: clientSim.step, type: "success", text: "ТРИУМФ: Спектакль успешно выпущен! Генеральный прогон завершен, в зале аншлаг!" });
+            }
+
+            clientSim.lastActiveEdges = activeEdges;
+        }
+
+        function clientGetState() {
+            const prem = clientSim.state["Премьера (Спектакль)"];
+            const pct = Math.floor((prem.progress / prem.total_work) * 100);
+
+            const nodesData = clientSim.nodes.map(n => {
+                const st = clientSim.state[n.id];
+                return {
+                    id: n.id,
+                    label: n.id,
+                    dept: n.dept,
+                    status: st.status,
+                    progress: st.progress,
+                    total_work: st.total_work,
+                    percent: Math.floor((st.progress / st.total_work) * 100),
+                    stress: st.stress,
+                    x: n.x,
+                    y: n.y,
+                    layer: n.layer
+                };
+            });
+
+            const activeSet = new Set((clientSim.lastActiveEdges || []).map(e => e.from + '->' + e.to));
+            const edgesData = clientSim.edges.map(e => ({
+                from: e.from,
+                to: e.to,
+                active: e.active,
+                transmitting: activeSet.has(e.from + '->' + e.to)
+            }));
+
+            return {
+                step: clientSim.step,
+                scenario: clientSim.scenario,
+                premiere_percent: pct,
+                nodes: nodesData,
+                edges: edgesData,
+                logs: clientSim.logs, // Полный журнал
+                is_done: prem.status === "DONE"
+            };
+        }
+
+        // ОБРАБОТЧИКИ СОБЫТИЙ
+        document.getElementById('btn-step').addEventListener('click', async () => {
+            const state = await fetchAPI('/api/step', 'POST');
+            renderState(state);
+        });
+
+        document.getElementById('btn-play').addEventListener('click', () => {
+            const btn = document.getElementById('btn-play');
+            if (autoPlayTimer) {
+                clearInterval(autoPlayTimer);
+                autoPlayTimer = null;
+                btn.innerText = '▶ Авто';
+            } else {
+                btn.innerText = '⏸ Стоп';
+                autoPlayTimer = setInterval(async () => {
+                    const state = await fetchAPI('/api/step', 'POST');
+                    renderState(state);
+                }, 750);
+            }
+        });
+
+        document.getElementById('btn-pause').addEventListener('click', () => {
+            if (autoPlayTimer) {
+                clearInterval(autoPlayTimer);
+                autoPlayTimer = null;
+                document.getElementById('btn-play').innerText = '▶ Авто';
+            }
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', async () => {
+            if (autoPlayTimer) {
+                clearInterval(autoPlayTimer);
+                autoPlayTimer = null;
+                document.getElementById('btn-play').innerText = '▶ Авто';
+            }
+            const scen = document.getElementById('scenario-select').value;
+            const state = await fetchAPI('/api/reset', 'POST', { scenario: scen });
+            renderState(state);
+        });
+
+        document.getElementById('scenario-select').addEventListener('change', async (e) => {
+            if (autoPlayTimer) {
+                clearInterval(autoPlayTimer);
+                autoPlayTimer = null;
+                document.getElementById('btn-play').innerText = '▶ Авто';
+            }
+            const state = await fetchAPI('/api/reset', 'POST', { scenario: e.target.value });
+            renderState(state);
+        });
+
+        document.getElementById('btn-crisis-actor').addEventListener('click', async () => {
+            const state = await fetchAPI('/api/trigger_crisis', 'POST', { type: 'actor' });
+            renderState(state);
+        });
+
+        document.getElementById('btn-crisis-workshop').addEventListener('click', async () => {
+            const state = await fetchAPI('/api/trigger_crisis', 'POST', { type: 'workshop' });
+            renderState(state);
+        });
+
+        document.getElementById('btn-resolve').addEventListener('click', async () => {
+            const state = await fetchAPI('/api/resolve_crisis', 'POST', { type: 'actor' });
+            renderState(state);
+        });
+
+        document.getElementById('btn-toggle-sort').addEventListener('click', () => {
+            logSortNewestFirst = !logSortNewestFirst;
+            const btn = document.getElementById('btn-toggle-sort');
+            btn.innerText = logSortNewestFirst ? 'Свежие сверху ▼' : 'Сначала старые ▲';
+            renderLogs(lastReceivedLogs);
+        });
+
+        // СТАРТ
+        window.addEventListener('load', async () => {
+            initNetwork();
+            const initialState = await fetchAPI('/api/state', 'GET');
+            renderState(initialState);
+        });
+    </script>
+</body>
+</html>
