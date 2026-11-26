@@ -118,6 +118,7 @@ class TheatreSimulator:
         self.history = []
         self.logs = []
         self.step_num = 0
+        self.crisis_active = {} # тип кризиса -> шаг возникновения
         self.logs.append({
             "step": 0,
             "type": "info",
@@ -133,18 +134,17 @@ class TheatreSimulator:
         self.step_num += 1
         active_edges = []
         
-        # 1. Автоматические форс-мажоры по сценариям
-        if self.scenario == "actor_illness":
-            if self.step_num == 4:
-                self.trigger_crisis("actor")
-            elif self.step_num == 5:
-                self.resolve_crisis("actor")
-        
-        elif self.scenario == "workshop_breakdown":
-            if self.step_num == 3:
-                self.trigger_crisis("workshop")
-            elif self.step_num == 5:
-                self.resolve_crisis("workshop")
+        # 1. Автоматический запуск сценариев по расписанию
+        if self.scenario == "actor_illness" and self.step_num == 4:
+            self.trigger_crisis("actor")
+        elif self.scenario == "workshop_breakdown" and self.step_num == 3:
+            self.trigger_crisis("workshop")
+
+        # 2. Адаптивное антикризисное управление (Self-healing система):
+        # Руководство обнаруживает любой сбой и через 1-2 шага реагирует
+        for c_type, triggered_step in list(self.crisis_active.items()):
+            if self.step_num >= triggered_step + 2:
+                self.resolve_crisis(c_type)
 
         # 2. Выполнение работ активными подразделениями
         just_finished = []
@@ -225,6 +225,7 @@ class TheatreSimulator:
         return self.get_full_state()
 
     def trigger_crisis(self, crisis_type):
+        self.crisis_active[crisis_type] = self.step_num
         if crisis_type == "actor":
             self.state["Ведущий актер"]["status"] = "CRISIS"
             self.logs.append({
@@ -234,30 +235,39 @@ class TheatreSimulator:
             })
         elif crisis_type == "workshop":
             self.state["Декорационный цех"]["status"] = "CRISIS"
+            # Если цех уже закончил работу, авария повреждает готовые декорации
+            if self.state["Декорационный цех"]["progress"] >= self.state["Декорационный цех"]["total_work"]:
+                self.state["Декорационный цех"]["progress"] = max(0.0, self.state["Декорационный цех"]["total_work"] - 12.0)
             self.logs.append({
                 "step": self.step_num,
                 "type": "danger",
                 "text": "ФОРС-МАЖОР: ЧП в цехе декораций! Брак материалов, срыв монтажа."
             })
 
-    def resolve_crisis(self, crisis_type):
-        if crisis_type == "actor":
+    def resolve_crisis(self, crisis_type="all"):
+        if crisis_type == "all":
+            self.crisis_active.clear()
+        elif crisis_type in self.crisis_active:
+            del self.crisis_active[crisis_type]
+
+        if crisis_type in ["actor", "all"]:
             self.G["Ведущий актер"]["Помощник режиссера"]["active"] = False
             self.G["Главный режиссер"]["Дублер премьера"]["active"] = True
             self.G["Костюмерный цех"]["Дублер премьера"]["active"] = True
             self.G["Дублер премьера"]["Помощник режиссера"]["active"] = True
             
             self.state["Дублер премьера"]["status"] = "RECOVERING"
-            self.state["Дублер премьера"]["speed"] = 10.0
+            self.state["Дублер премьера"]["speed"] = 12.0
             self.logs.append({
                 "step": self.step_num,
                 "type": "recovery",
                 "text": "Идеальный сценарий: Главный режиссер активировал Дублера премьера! Связи графа перемаршрутизированы."
             })
-        elif crisis_type == "workshop":
+
+        if crisis_type in ["workshop", "all"]:
             self.state["Декорационный цех"]["status"] = "RECOVERING"
-            self.state["Декорационный цех"]["speed"] = 12.0
-            self.state["Бутафорский цех"]["speed"] = 12.0
+            self.state["Декорационный цех"]["speed"] = 14.0
+            self.state["Бутафорский цех"]["speed"] = 14.0
             self.logs.append({
                 "step": self.step_num,
                 "type": "recovery",

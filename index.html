@@ -763,6 +763,7 @@
                 nodes: nodes,
                 edges: edges,
                 state: stateMap,
+                crisisActive: {},
                 logs: [
                     { step: 0, type: "info", text: "Старт сезона: Худрук утверждает пьесу, Директор открывает финансирование постановки." },
                     { step: 0, type: "info", text: "Руководство (Худрук и Директор) приступило к разработке концепции спектакля." }
@@ -780,37 +781,47 @@
             } else if (endpoint.includes('/api/trigger_crisis')) {
                 clientTrigger(body ? body.type : 'actor');
             } else if (endpoint.includes('/api/resolve_crisis')) {
-                clientResolve(body ? body.type : 'actor');
+                clientResolve(body ? body.type : 'all');
             }
 
             return clientGetState();
         }
 
         function clientTrigger(type) {
+            clientSim.crisisActive[type] = clientSim.step;
             if (type === 'actor') {
                 clientSim.state["Ведущий актер"].status = "CRISIS";
                 clientSim.logs.push({ step: clientSim.step, type: "danger", text: "ФОРС-МАЖОР: Ведущий актер заболел! Репетиции под угрозой." });
             } else {
                 clientSim.state["Декорационный цех"].status = "CRISIS";
+                if (clientSim.state["Декорационный цех"].progress >= clientSim.state["Декорационный цех"].total_work) {
+                    clientSim.state["Декорационный цех"].progress = Math.max(0, clientSim.state["Декорационный цех"].total_work - 12);
+                }
                 clientSim.logs.push({ step: clientSim.step, type: "danger", text: "ФОРС-МАЖОР: ЧП в цехе декораций! Брак материалов, срыв монтажа." });
             }
         }
 
-        function clientResolve(type) {
-            if (type === 'actor' || !type) {
+        function clientResolve(type = 'all') {
+            if (type === 'all') {
+                clientSim.crisisActive = {};
+            } else if (clientSim.crisisActive[type]) {
+                delete clientSim.crisisActive[type];
+            }
+
+            if (type === 'actor' || type === 'all') {
                 const e1 = clientSim.edges.find(e => e.from === "Ведущий актер" && e.to === "Помощник режиссера");
                 if (e1) e1.active = false;
                 clientSim.edges.forEach(e => {
                     if (e.from.includes("Дублер") || e.to.includes("Дублер")) e.active = true;
                 });
                 clientSim.state["Дублер премьера"].status = "RECOVERING";
-                clientSim.state["Дублер премьера"].speed = 10;
+                clientSim.state["Дублер премьера"].speed = 12;
                 clientSim.logs.push({ step: clientSim.step, type: "recovery", text: "Идеальный сценарий: Главный режиссер активировал Дублера премьера! Связи перемаршрутизированы." });
             }
-            if (type === 'workshop' || !type) {
+            if (type === 'workshop' || type === 'all') {
                 clientSim.state["Декорационный цех"].status = "RECOVERING";
-                clientSim.state["Декорационный цех"].speed = 12;
-                clientSim.state["Бутафорский цех"].speed = 12;
+                clientSim.state["Декорационный цех"].speed = 14;
+                clientSim.state["Бутафорский цех"].speed = 14;
                 clientSim.logs.push({ step: clientSim.step, type: "recovery", text: "Идеальный сценарий: Завпост привлек подрядчиков и мобилизовал бутафорский цех!" });
             }
         }
@@ -819,13 +830,18 @@
             clientSim.step++;
             const activeEdges = [];
 
-            // Автоматические форс-мажоры
-            if (clientSim.scenario === "actor_illness") {
-                if (clientSim.step === 4) clientTrigger('actor');
-                if (clientSim.step === 5) clientResolve('actor');
-            } else if (clientSim.scenario === "workshop_breakdown") {
-                if (clientSim.step === 3) clientTrigger('workshop');
-                if (clientSim.step === 5) clientResolve('workshop');
+            // Автоматический вызов по расписанию
+            if (clientSim.scenario === "actor_illness" && clientSim.step === 4) {
+                clientTrigger('actor');
+            } else if (clientSim.scenario === "workshop_breakdown" && clientSim.step === 3) {
+                clientTrigger('workshop');
+            }
+
+            // Адаптивное управление: устранение любого ЧП через 2 шага
+            for (const cType in clientSim.crisisActive) {
+                if (clientSim.step >= clientSim.crisisActive[cType] + 2) {
+                    clientResolve(cType);
+                }
             }
 
             // Обработка работающих узлов
@@ -985,7 +1001,7 @@
         });
 
         document.getElementById('btn-resolve').addEventListener('click', async () => {
-            const state = await fetchAPI('/api/resolve_crisis', 'POST', { type: 'actor' });
+            const state = await fetchAPI('/api/resolve_crisis', 'POST', { type: 'all' });
             renderState(state);
         });
 

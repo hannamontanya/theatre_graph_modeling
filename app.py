@@ -38,7 +38,7 @@ def trigger_crisis():
 @app.route('/api/resolve_crisis', methods=['POST'])
 def resolve_crisis():
     data = request.get_json(silent=True) or {}
-    crisis_type = data.get('type', 'actor')
+    crisis_type = data.get('type', 'all')
     sim.resolve_crisis(crisis_type)
     return jsonify(sim.get_full_state())
 
