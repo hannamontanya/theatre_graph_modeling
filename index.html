@@ -673,8 +673,14 @@
             badge.style.background = colors.bg;
         }
 
-        // API Вызовы (с автоматическим Fallback на клиентский движок, если Flask не отвечает)
+        // Проверка окружения: локальный сервер Flask или статический хостинг GitHub Pages
+        const isLocalFlask = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+        // API Вызовы (на GitHub Pages работаем на 100% через автономный клиентский движок)
         async function fetchAPI(endpoint, method = 'GET', body = null) {
+            if (!isLocalFlask) {
+                return clientSideSimulator(endpoint, body);
+            }
             try {
                 const options = { method: method, headers: { 'Content-Type': 'application/json' } };
                 if (body) options.body = JSON.stringify(body);
@@ -683,15 +689,12 @@
                     return await res.json();
                 }
             } catch (err) {
-                // Если Flask сервер недоступен (например, открыто через GitHub Pages или file://),
-                // переключаемся на автономный клиентский симулятор
                 return clientSideSimulator(endpoint, body);
             }
             return clientSideSimulator(endpoint, body);
         }
 
         // --- ВСТРОЕННЫЙ КЛИЕНТСКИЙ ДВИЖОК ДЛЯ GITHUB PAGES ---
-        // Позволяет запускать полноценную симуляцию прямо в браузере без Python!
         let clientSim = null;
 
         function initClientSimulator(scenario = 'normal') {
@@ -799,6 +802,14 @@
                 }
                 clientSim.logs.push({ step: clientSim.step, type: "danger", text: "ФОРС-МАЖОР: ЧП в цехе декораций! Брак материалов, срыв монтажа." });
             }
+
+            // Моментально блокируем зависимые подразделения
+            clientSim.nodes.forEach(n => {
+                const preds = clientSim.edges.filter(e => e.to === n.id && e.active).map(e => e.from);
+                if (preds.some(p => clientSim.state[p].status === "CRISIS")) {
+                    clientSim.state[n.id].status = "BLOCKED";
+                }
+            });
         }
 
         function clientResolve(type = 'all') {
@@ -824,6 +835,19 @@
                 clientSim.state["Бутафорский цех"].speed = 14;
                 clientSim.logs.push({ step: clientSim.step, type: "recovery", text: "Идеальный сценарий: Завпост привлек подрядчиков и мобилизовал бутафорский цех!" });
             }
+
+            // МГНОВЕННО снимаем блокировку со всех зависимых узлов!
+            clientSim.nodes.forEach(n => {
+                if (clientSim.state[n.id].status === "BLOCKED") {
+                    const preds = clientSim.edges.filter(e => e.to === n.id && e.active).map(e => e.from);
+                    const stillCrisis = preds.some(p => clientSim.state[p].status === "CRISIS");
+                    if (!stillCrisis) {
+                        const allReady = preds.every(p => clientSim.state[p].status === "DONE" || clientSim.state[p].status === "RECOVERING");
+                        clientSim.state[n.id].status = allReady ? "WORKING" : "IDLE";
+                        clientSim.logs.push({ step: clientSim.step, type: "info", text: `Блокировка с '${n.id}' снята, подразделение возобновило работу.` });
+                    }
+                }
+            });
         }
 
         function clientStep() {
@@ -837,9 +861,9 @@
                 clientTrigger('workshop');
             }
 
-            // Адаптивное управление: устранение любого ЧП через 2 шага
+            // Адаптивное управление: устранение любого ЧП уже через 1 шаг
             for (const cType in clientSim.crisisActive) {
-                if (clientSim.step >= clientSim.crisisActive[cType] + 2) {
+                if (clientSim.step >= clientSim.crisisActive[cType] + 1) {
                     clientResolve(cType);
                 }
             }

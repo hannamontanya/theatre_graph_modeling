@@ -141,9 +141,9 @@ class TheatreSimulator:
             self.trigger_crisis("workshop")
 
         # 2. Адаптивное антикризисное управление (Self-healing система):
-        # Руководство обнаруживает любой сбой и через 1-2 шага реагирует
+        # Руководство реагирует уже на следующем шаге
         for c_type, triggered_step in list(self.crisis_active.items()):
-            if self.step_num >= triggered_step + 2:
+            if self.step_num >= triggered_step + 1:
                 self.resolve_crisis(c_type)
 
         # 2. Выполнение работ активными подразделениями
@@ -273,6 +273,19 @@ class TheatreSimulator:
                 "type": "recovery",
                 "text": "Идеальный сценарий: Завпост привлек подрядчиков и мобилизовал бутафорский цех!"
             })
+
+        # Мгновенно снимаем блокировку с зависимых узлов
+        for n in self.nodes:
+            if self.state[n]["status"] == "BLOCKED":
+                active_preds = [p for p in self.G.predecessors(n) if self.G[p][n].get("active", True)]
+                if not any(self.state[p]["status"] == "CRISIS" for p in active_preds):
+                    all_ready = all(self.state[p]["status"] in ["DONE", "RECOVERING"] for p in active_preds)
+                    self.state[n]["status"] = "WORKING" if all_ready else "IDLE"
+                    self.logs.append({
+                        "step": self.step_num,
+                        "type": "info",
+                        "text": f"Блокировка с '{n}' снята, подразделение возобновило работу."
+                    })
             self.logs.append({
                 "step": self.step_num,
                 "type": "recovery",
